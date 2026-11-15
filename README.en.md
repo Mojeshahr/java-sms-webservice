@@ -68,6 +68,8 @@ exception is `TokenList`, which the sandbox does not implement.
 | [token-list.java](examples/v3/token-list.java) | `TokenList` | The account's templates |
 | [send-token-single.java](examples/v3/send-token-single.java) | `SendTokenSingle` | Send a template to one number |
 | [send-token-single-get.java](examples/v3/send-token-single-get.java) | `SendTokenSingle` | The same, over `GET` |
+| [send-token-single-concat-param.java](examples/v3/send-token-single-concat-param.java) | `SendTokenSingleConcatParam` | Template values in one semicolon-separated `p` string |
+| [send-token-single-concat-param-get.java](examples/v3/send-token-single-concat-param-get.java) | `SendTokenSingleConcatParam` | The same, over `GET` |
 | [send-token-multi.java](examples/v3/send-token-multi.java) | `SendTokenMulti` | One template, many recipients |
 | [status-by-id.java](examples/v3/status-by-id.java) | `StatusById` | Status by the service's id |
 | [status-by-user-trace-id.java](examples/v3/status-by-user-trace-id.java) | `StatusByUserTraceId` | Status by your own id |

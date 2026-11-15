@@ -69,6 +69,8 @@ JSON، که روش غلطی است و کپی‌شدنش بدتر.
 | [token-list.java](examples/v3/token-list.java) | `TokenList` | فهرست قالب‌ها |
 | [send-token-single.java](examples/v3/send-token-single.java) | `SendTokenSingle` | ارسال قالب به یک شماره |
 | [send-token-single-get.java](examples/v3/send-token-single-get.java) | `SendTokenSingle` | همان، با `GET` |
+| [send-token-single-concat-param.java](examples/v3/send-token-single-concat-param.java) | `SendTokenSingleConcatParam` | مقادیر قالب در رشته `p` با جداکننده نقطه‌ویرگول |
+| [send-token-single-concat-param-get.java](examples/v3/send-token-single-concat-param-get.java) | `SendTokenSingleConcatParam` | همان، با `GET` |
 | [send-token-multi.java](examples/v3/send-token-multi.java) | `SendTokenMulti` | یک قالب، چند گیرنده |
 | [status-by-id.java](examples/v3/status-by-id.java) | `StatusById` | وضعیت با شناسه سامانه |
 | [status-by-user-trace-id.java](examples/v3/status-by-user-trace-id.java) | `StatusByUserTraceId` | وضعیت با شناسه خودتان |

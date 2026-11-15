@@ -34,7 +34,7 @@ public class SendMultiple {
         HttpClient http = HttpClient.newHttpClient();
 
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create("https://api.sms-webservice.com/api/V3/SendMultiple"))
+                .uri(URI.create("https://www.payam-resan.com/api/V3/SendMultiple"))
                 .header("Content-Type", "application/json; charset=utf-8")
                 .timeout(Duration.ofSeconds(30))
                 .POST(HttpRequest.BodyPublishers.ofString(payload.toString()))

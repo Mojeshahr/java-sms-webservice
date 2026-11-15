@@ -32,7 +32,7 @@ public class Send {
         HttpClient http = HttpClient.newHttpClient();
 
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create("https://api.sms-webservice.com/api/V3/Send?" + query))
+                .uri(URI.create("https://www.payam-resan.com/api/V3/Send?" + query))
                 .timeout(Duration.ofSeconds(30))
                 .GET()
                 .build();
