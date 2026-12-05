@@ -14,6 +14,7 @@
 // مقدار اول بارکد {1} است و مقدار دوم شهر {2}، نه ترتیب ظاهرشان در متن قالب.
 
 // docs:start
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.net.URI;
@@ -35,14 +36,26 @@ public class SendTokenSingleConcatParamGet {
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create("https://www.payam-resan.com/api/V3/SendTokenSingleConcatParam?" + query))
+                .header("source-app", "fsc-java")
                 .timeout(Duration.ofSeconds(30))
                 .GET()
                 .build();
 
         String raw = http.send(request, HttpResponse.BodyHandlers.ofString()).body();
-        JsonObject response = JsonParser.parseString(raw).getAsJsonObject();
+        JsonElement document = JsonParser.parseString(raw);
+        if (!document.isJsonObject()) {
+            System.err.println("ساختار پاسخ وب‌سرویس معتبر نیست.");
+            System.exit(1);
+        }
+        JsonObject response = document.getAsJsonObject();
 
-        if (!response.has("Success") || !response.get("Success").getAsBoolean()) {
+        if (!response.has("Success") || !response.get("Success").isJsonPrimitive()
+                || !response.getAsJsonPrimitive("Success").isBoolean()) {
+            System.err.println("ساختار پاسخ وب‌سرویس معتبر نیست.");
+            System.exit(1);
+        }
+
+        if (!response.get("Success").getAsBoolean()) {
             System.err.printf("ناموفق. کد %s: %s%n", response.get("ErrorCode"), response.get("Error"));
             System.exit(1);
         }

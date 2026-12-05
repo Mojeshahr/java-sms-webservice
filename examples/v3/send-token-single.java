@@ -11,6 +11,7 @@
 //   PAYAM_RESAN_API_KEY=... java -cp lib/gson.jar examples/v3/send-token-single.java
 
 // docs:start
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.net.URI;
@@ -32,14 +33,26 @@ public class SendTokenSingle {
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create("https://www.payam-resan.com/api/V3/SendTokenSingle"))
                 .header("Content-Type", "application/json; charset=utf-8")
+                .header("source-app", "fsc-java")
                 .timeout(Duration.ofSeconds(30))
                 .POST(HttpRequest.BodyPublishers.ofString(payload.toString()))
                 .build();
 
         String raw = http.send(request, HttpResponse.BodyHandlers.ofString()).body();
-        JsonObject response = JsonParser.parseString(raw).getAsJsonObject();
+        JsonElement document = JsonParser.parseString(raw);
+        if (!document.isJsonObject()) {
+            System.err.println("ساختار پاسخ وب‌سرویس معتبر نیست.");
+            System.exit(1);
+        }
+        JsonObject response = document.getAsJsonObject();
 
-        if (!response.has("Success") || !response.get("Success").getAsBoolean()) {
+        if (!response.has("Success") || !response.get("Success").isJsonPrimitive()
+                || !response.getAsJsonPrimitive("Success").isBoolean()) {
+            System.err.println("ساختار پاسخ وب‌سرویس معتبر نیست.");
+            System.exit(1);
+        }
+
+        if (!response.get("Success").getAsBoolean()) {
             System.err.printf("ناموفق. کد %s: %s%n", response.get("ErrorCode"), response.get("Error"));
             System.exit(1);
         }
@@ -49,8 +62,10 @@ public class SendTokenSingle {
         // می‌شود به کار برد.
         response.getAsJsonArray("Result").forEach(item -> {
             JsonObject message = item.getAsJsonObject();
+            String finalText = message.get("FinalText").isJsonNull()
+                    ? "" : message.get("FinalText").getAsString();
             System.out.printf("شناسه %s از خط %s%n", message.get("Id"), message.get("Sender"));
-            System.out.println("متن نهایی: " + message.get("FinalText").getAsString());
+            System.out.println("متن نهایی: " + finalText);
         });
     }
 }

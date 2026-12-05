@@ -23,7 +23,7 @@ One runnable file per API method
 
 ---
 
-## Quick start
+## Quick start (V3)
 
 ```bash
 git clone https://github.com/Mojeshahr/java-sms-webservice.git
@@ -54,10 +54,27 @@ would declare it in Maven or Gradle instead of running that script.
 ## Before sending anything real
 
 There is a sandbox server that answers exactly like production but sends no
-message and spends no credit. Swap `V3` for `V3SandBox` in the URL. The one
-exception is `TokenList`, which the sandbox does not implement.
+message and spends no credit. Swap `V3` for `V3SandBox` in the URL. `TokenList` returns a
+synthetic template list there; use production to list the account's real templates.
+The sandbox accepts any key, so it does not verify production credentials.
 
-## The methods
+## Which V3 method do I want
+
+| If you want to… | Use |
+|---|---|
+| just send one message, quickly | `Send` |
+| send the same text to several people and track each one | `SendBulk` |
+| send a different text to each recipient | `SendMultiple` |
+| send a one-time password or any approved template | `SendTokenSingle` |
+| send a template with semicolon-separated values | `SendTokenSingleConcatParam` |
+| send one template to several people with different values | `SendTokenMulti` |
+
+For production sending, `SendBulk` is the best choice: it keeps the API key out
+of the URL and accepts your own tracking id for every recipient.
+
+---
+
+## The V3 methods
 
 | Example | Method | What it does |
 |---|---|---|
@@ -65,12 +82,12 @@ exception is `TokenList`, which the sandbox does not implement.
 | [send.java](examples/v3/send.java) | `Send` | Simple send over `GET` |
 | [send-bulk.java](examples/v3/send-bulk.java) | `SendBulk` | One text to many recipients, with tracking ids |
 | [send-multiple.java](examples/v3/send-multiple.java) | `SendMultiple` | A separate text per recipient |
-| [token-list.java](examples/v3/token-list.java) | `TokenList` | The account's templates |
 | [send-token-single.java](examples/v3/send-token-single.java) | `SendTokenSingle` | Send a template to one number |
 | [send-token-single-get.java](examples/v3/send-token-single-get.java) | `SendTokenSingle` | The same, over `GET` |
 | [send-token-single-concat-param.java](examples/v3/send-token-single-concat-param.java) | `SendTokenSingleConcatParam` | Template values in one semicolon-separated `p` string |
 | [send-token-single-concat-param-get.java](examples/v3/send-token-single-concat-param-get.java) | `SendTokenSingleConcatParam` | The same, over `GET` |
 | [send-token-multi.java](examples/v3/send-token-multi.java) | `SendTokenMulti` | One template, many recipients |
+| [token-list.java](examples/v3/token-list.java) | `TokenList` | The account's templates |
 | [status-by-id.java](examples/v3/status-by-id.java) | `StatusById` | Status by the service's id |
 | [status-by-user-trace-id.java](examples/v3/status-by-user-trace-id.java) | `StatusByUserTraceId` | Status by your own id |
 | [get-inbox.java](examples/v3/get-inbox.java) | `GetInbox` | Messages people sent to your lines |
@@ -83,7 +100,7 @@ require the two to match.
 
 The file name is deliberately the documentation page's slug, so leave it alone.
 
-## Using this in your own project
+## Using the V3 examples in your own project
 
 The examples depend on nothing in this repository, so copying the body of a file
 into your own service is enough. Pull Gson in with Maven or Gradle:
@@ -99,15 +116,15 @@ into your own service is enough. Pull Gson in with Maven or Gradle:
 If your project already uses Jackson, change only the response-reading part; the
 request shape is the same.
 
-## Things that will save you time
+## V3 things that will save you time
 
-**Do not read the HTTP status code.** The service answers `200` to everything,
-including a wrong key. Decide on the `Success` field.
+**Check the response envelope.** All V3 operations document HTTP `200`, `429`
+and `default` responses. HTTP `200` alone does not prove success; errors may
+lack the normal JSON envelope. Validate that the JSON is an object and
+`Success` is a boolean before reading the result or error fields.
 
-**Check that `Success` is there at all.** A wrong URL returns a body carrying
-only `Message`, and without that check the example dies with a
-NullPointerException instead of saying what went wrong. Every example here
-checks.
+**Check that `Success` is there at all.** A wrong URL can return a body carrying
+only `Message`. Every example checks the field and its type before using it.
 
 **Recipient numbers carry no leading zero.** Use `9121112222`, or
 `989121112222` with the country code. A number that does not start with `9` or
@@ -119,6 +136,12 @@ does it once. Encode it yourself beforehand and the message arrives full of
 
 **Send a unique `UserTraceId` per recipient.** After a timeout it is the only
 way to learn whether the message was registered.
+
+**Persist inbox messages immediately.** Each V3 `GetInbox` call returns the
+entire current inbox and permanently removes the returned messages. Run it in
+a scheduled job that writes to storage.
+
+Every request includes the `source-app: fsc-java` HTTP header.
 
 ## Key safety
 

@@ -14,6 +14,7 @@
 // مقدار اول بارکد {1} است و مقدار دوم شهر {2}، نه ترتیب ظاهرشان در متن قالب.
 
 // docs:start
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.net.URI;
@@ -35,19 +36,31 @@ public class SendTokenSingleConcatParam {
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create("https://www.payam-resan.com/api/V3/SendTokenSingleConcatParam"))
                 .header("Content-Type", "application/json; charset=utf-8")
+                .header("source-app", "fsc-java")
                 .timeout(Duration.ofSeconds(30))
                 .POST(HttpRequest.BodyPublishers.ofString(payload.toString()))
                 .build();
 
         String raw = http.send(request, HttpResponse.BodyHandlers.ofString()).body();
-        JsonObject response = JsonParser.parseString(raw).getAsJsonObject();
+        JsonElement document = JsonParser.parseString(raw);
+        if (!document.isJsonObject()) {
+            System.err.println("ساختار پاسخ وب‌سرویس معتبر نیست.");
+            System.exit(1);
+        }
+        JsonObject response = document.getAsJsonObject();
 
-        if (!response.has("Success") || !response.get("Success").getAsBoolean()) {
+        if (!response.has("Success") || !response.get("Success").isJsonPrimitive()
+                || !response.getAsJsonPrimitive("Success").isBoolean()) {
+            System.err.println("ساختار پاسخ وب‌سرویس معتبر نیست.");
+            System.exit(1);
+        }
+
+        if (!response.get("Success").getAsBoolean()) {
             System.err.printf("ناموفق. کد %s: %s%n", response.get("ErrorCode"), response.get("Error"));
             System.exit(1);
         }
 
-        // این متد UserTraceId در ورودی ندارد، پس در پاسخ null برمی‌گردد. اگر
+        // این متد UserTraceId در ورودی ندارد؛ فیلد پاسخ nullable است و مقدارش را سرویس تعیین می‌کند. اگر
         // شناسه پی‌گیری لازم دارید، SendTokenMulti را حتی برای یک گیرنده هم
         // می‌شود به کار برد.
         response.getAsJsonArray("Result").forEach(item -> {
