@@ -6,6 +6,14 @@ consistent with the other language repositories and with the documentation site.
 If you came here to integrate the service into your own project, read
 `AGENTS.md` instead. This file is about changing the examples, not using them.
 
+## Version priority
+
+V4 is the recommended and primary version for new integrations. Lead both
+READMEs with V4 setup, method selection, examples and implementation guidance.
+Keep complete, separate method tables for all 26 V4 and 13 V3 operations, in
+that order. Retain V3 guidance in a clearly labeled compatibility reference
+after the V4 sections. General examples use V4 endpoints and field names.
+
 ## Rule one: exactly one dependency, and only because Java forces it
 
 Every other language in this organisation has examples with no dependencies at
@@ -31,7 +39,7 @@ That works because these run in single-file source mode, where the launcher
 does not require the name to match:
 
 ```bash
-java -cp lib/gson.jar examples/v3/send-bulk.java
+java -cp lib/gson.jar examples/v4/send-bulk.java
 ```
 
 Do not rename the files to match their classes. The name is a contract with the
@@ -46,29 +54,39 @@ people who have never seen this repository.
 Two consequences:
 
 - **Full-line comments are stripped** when the region is lifted. Anything the
-  reader must see has to be code. The `Success` check is an `if`, not a note.
+  reader must see has to be code. The V4 `success` check is an `if`, not a note.
 - A path with two variants gets two files, the plain name for `POST` and a
   `-get` suffix for `GET`.
 
-The full contract lives in the `handbook` repository, section `docs-site`, file
-`code-samples.md`.
+The API reference is available at [docs.payam-resan.com](https://docs.payam-resan.com).
 
-## Rule four: check Success, and check it is there at all
+## Rule four: validate the V4 response envelope
 
-The service answers `200` to everything, including a wrong key and an empty
-account, so the HTTP status proves nothing.
+V4 operations document HTTP `200`, `429` and `default` responses. HTTP `200`
+alone does not prove success; errors may lack the normal JSON envelope.
 
-The `has` call in front is not defensive clutter. A URL that does not exist
-answers with a body carrying only `Message`, and without the check
-`get("Success")` returns null and the example dies with a NullPointerException
-instead of telling the reader what went wrong:
+Validate that the parsed root is an object before reading it. Check the boolean
+`success` and the other envelope fields before using the response:
 
 ```java
-if (!response.has("Success") || !response.get("Success").getAsBoolean()) {
-    System.err.printf("ناموفق. کد %s: %s%n", response.get("ErrorCode"), response.get("Error"));
+if (!response.has("success") || !response.get("success").isJsonPrimitive()
+        || !response.getAsJsonPrimitive("success").isBoolean()
+        || !response.has("errorCode") || !response.has("error")
+        || !response.has("moreInfo") || !response.has("result")) {
+    System.err.println("ساختار پاسخ وب‌سرویس معتبر نیست.");
+    System.exit(1);
+}
+
+if (!response.get("success").getAsBoolean()) {
+    System.err.printf("ناموفق. کد %s: %s%n", response.get("errorCode"), response.get("error"));
     System.exit(1);
 }
 ```
+
+Display non-null `moreInfo` on failure and validate the method's `result` shape
+on success. Preserve V4 string ids and `long` phone numbers. For V3 compatibility
+work, keep its capitalized `Success`, `ErrorCode`, `Error`, `Result` fields and
+numeric ids; do not apply V4 field names or types to V3 examples.
 
 ## Rule five: a version is a folder
 
@@ -86,18 +104,27 @@ Example numbers are `9121112222` upward and the example key is
 
 | Path | What it holds |
 |---|---|
-| `examples/v3/` | one self-contained file per service operation |
+| `examples/v4/` | 26 self-contained examples; primary version for new integrations |
+| `examples/v3/` | 13 self-contained examples for compatibility and reference |
 | `lib/get-gson.sh` | fetches the one dependency; `lib/` is gitignored |
 | `.env.example` | the environment variables the examples read |
 
 ## Before every commit
 
 ```bash
-./lib/get-gson.sh
-for f in examples/v3/*.java; do java -cp lib/gson.jar "$f" || echo "FAILED $f"; done
+bash lib/get-gson.sh
 ```
 
-Point them at `api/V3SandBox/` first so no real message goes out.
+For runtime checks, copy the changed V4 examples and replace their production
+URL prefix `https://www.payam-resan.com/uapi/v4` with
+`https://www.payam-resan.com/uapi/v4/sandbox`, keeping the method path. Run the
+copies in single-file source mode with Gson on the classpath. Keep the original
+production examples unchanged. `SendMultiple` is production-only; HTTP `404`
+or `405` is not a passing sandbox test. Check both HTTP errors and the response
+envelope; sandbox results do not prove production key validity or delivery.
+
+When changing V3 compatibility examples, use copies pointed at
+`https://www.payam-resan.com/api/V3SandBox` and preserve that version's checks.
 
 ## Git
 

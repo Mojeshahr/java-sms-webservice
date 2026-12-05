@@ -1,186 +1,243 @@
 # Working with this repository
 
 You are looking at runnable Java examples for the **Payam Resan** SMS web
-service (`www.payam-resan.com`, API V3), an Iranian SMS provider. Someone is
-probably asking you to add SMS to their project.
+service (`www.payam-resan.com`), an Iranian SMS provider. **V4 is the recommended
+and primary version for new integrations.** V3 remains available for compatibility
+and reference.
 
-Copy the example that matches the method, adapt it, and keep the rules below.
-They are not style preferences — each one is a bug that this service produces if
-you ignore it.
+Copy the V4 example that matches the method, adapt it, and keep the rules below.
+Use the V3 compatibility reference only when working on an existing V3 integration.
+
+## Documentation version priority
+
+Lead documentation, quick starts, method selection, request examples and
+implementation guidance with V4. Use V4 endpoints, field names and examples in
+general sections. Keep V3-specific guidance in clearly labeled compatibility
+sections after the V4 material. Both READMEs must retain complete, separate method
+tables for all 26 V4 operations and all 13 V3 operations, with V4 first.
+Keep their section order and coverage aligned.
 
 ## Start here
 
 ```bash
-./lib/get-gson.sh
+bash lib/get-gson.sh
 export PAYAM_RESAN_API_KEY='123456-XXXXXXXXXXXXXXX'
-java -cp lib/gson.jar examples/v3/account-info.java
+java -cp lib/gson.jar examples/v4/get-account-info.java
 ```
 
-`account-info.java` sends nothing, spends no credit, and answers even on a zero
-balance, so run it first to prove the key and the connection work.
+[get-account-info.java](examples/v4/get-account-info.java) sends nothing and
+spends no credit. Run it first to check the production key and connection.
 
 Java 11 or newer: that is where both `java.net.http.HttpClient` and single-file
 source mode arrived.
 
 ## Rule 1: the file name and the class name differ on purpose
 
-`send-bulk.java` contains `public class SendBulk`. A hyphen is not legal in a
-Java class name, and the file name is a contract with the documentation site, so
-the two deliberately disagree. This works because the examples run in
-**single-file source mode**, where the launcher does not require the name to
-match:
+[send-bulk.java](examples/v4/send-bulk.java) contains `public class SendBulk`.
+A hyphen is not legal in a Java class name, and the file name is a contract with
+the documentation site, so the two deliberately disagree. This works because
+the examples run in **single-file source mode**:
 
 ```bash
-java -cp lib/gson.jar examples/v3/send-bulk.java
+java -cp lib/gson.jar examples/v4/send-bulk.java
 ```
 
-There is no `javac` step and no `.class` file. Do not "fix" this by renaming the
-files. When you copy an example into a real project, rename it to `SendBulk.java`
-there — the class name is already right.
+There is no `javac` step and no `.class` file. Do not rename the repository files.
+When copying an example into a real project, rename it to match its public class.
 
-## Rule 2: exactly one dependency, and only because Java forces it
+## Rule 2: exactly one dependency
 
-Every other language in this organisation has dependency-free examples. Java is
-the exception because **the JDK has no JSON parser**. HTTP is fine —
-`java.net.http.HttpClient` has been in the platform since Java 11 — but reading
-the response is not. The alternative was pulling fields out of the JSON with
-string handling, which is the wrong thing to teach and worse to copy.
+The JDK has no JSON parser. The examples use Gson for JSON and the standard
+`java.net.http.HttpClient` for HTTP. Keep that implementation pattern: no other
+HTTP client, logging framework or build tool belongs in these examples.
 
-So: Gson, and nothing else. No HTTP client, no logging framework, no build tool.
-If the user's project already has Jackson, keep the payload and the `Success`
-check and swap only the parsing.
+If the user's project already has Jackson, keep the request fields and response
+validation and swap only the parsing. In V4 the success field is `success`.
 
-## Rule 3: check that `Success` is there, not just that it is true
+## Rule 3: validate the V4 response envelope
 
-The service answers `200` to everything, including a wrong key and an empty
-account, so the status code proves nothing. But there is a second case Java
-makes sharp: a URL that does not exist answers with a body carrying only
-`Message`, and `get("Success")` then returns null.
+Every V4 operation documents HTTP `200`, `429` and `default` responses. HTTP
+`200` alone does not prove success; HTTP errors may lack the normal JSON envelope.
+Validate the parsed root and boolean `success` before reading fields:
 
 ```java
-JsonObject response = JsonParser.parseString(raw).getAsJsonObject();
+JsonElement document = JsonParser.parseString(raw);
+if (!document.isJsonObject()) {
+    System.err.println("ساختار پاسخ وب‌سرویس معتبر نیست.");
+    System.exit(1);
+}
+JsonObject response = document.getAsJsonObject();
 
-if (!response.has("Success") || !response.get("Success").getAsBoolean()) {
-    System.err.printf("ناموفق. کد %s: %s%n", response.get("ErrorCode"), response.get("Error"));
+if (!response.has("success") || !response.get("success").isJsonPrimitive()
+        || !response.getAsJsonPrimitive("success").isBoolean()
+        || !response.has("errorCode") || !response.has("error")
+        || !response.has("moreInfo") || !response.has("result")) {
+    System.err.println("ساختار پاسخ وب‌سرویس معتبر نیست.");
+    System.exit(1);
+}
+
+if (!response.get("success").getAsBoolean()) {
+    System.err.printf("ناموفق. کد %s: %s%n", response.get("errorCode"), response.get("error"));
     System.exit(1);
 }
 ```
 
-Without the `has` guard the example dies with a `NullPointerException` instead
-of telling the reader what went wrong. `ErrorCode` is only meaningful when
-`Success` is false.
+On failure, display non-null `moreInfo` when present. On success, check whether
+`result` is an object or array as required by the method before reading it.
+`errorCode` and `error` are null on success.
 
-Note the two separate failure channels the examples keep apart: transport and IO
-problems escape as an exception from `main(String[] args) throws Exception`,
-while a call the service rejected is a deliberate `System.exit(1)`.
+Transport and IO problems escape as an exception from
+`main(String[] args) throws Exception`; service rejection uses `System.exit(1)`.
 
-## Rule 4: every id and phone number is a `long`
+## Rule 4: phone numbers are long; V4 ids are strings
 
-`9121112222` overflows `int`, and so does a message id. The `L` suffixes are
-load-bearing:
+`9121112222` overflows `int`, so phone numbers and sender lines use `long`.
+Message, tracking, group and campaign ids in V4 are strings. Keep them as strings
+throughout, including the `ids` and `userTraceIds` arrays in status requests:
 
 ```java
-recipients.add(recipient(9121112222L, 1001L));
-payload.addProperty("Sender", Long.parseLong(System.getenv("PAYAM_RESAN_SENDER")));
+recipients.add(recipient(9121112222L, "1001"));
+payload.addProperty("sender", Long.parseLong(System.getenv("PAYAM_RESAN_SENDER")));
 ```
 
-On the way back, print the raw `JsonElement` — `message.get("Id")` — rather than
-calling `getAsInt()`, which truncates. `getAsInt()` is only safe on `StatusCode`.
+Print ids as raw `JsonElement` values or strings; never use `getAsInt()` for an
+id or phone number. Integer conversions are appropriate for status codes.
 
 ## Rule 5: the key never leaves the server
 
-`System.getenv("PAYAM_RESAN_API_KEY")`. Never compile it into a jar: a string in
-a class file is trivially extracted. If the user's code is an Android app, this
-repository is the wrong one — go to
-[kotlin-sms-webservice](https://github.com/Mojeshahr/kotlin-sms-webservice),
-and note that even there the call belongs on their backend, not in the app.
+Read `System.getenv("PAYAM_RESAN_API_KEY")`. Never compile a key into a jar:
+a string in a class file is trivially extracted. Android calls also belong on
+the backend; see [kotlin-sms-webservice](https://github.com/Mojeshahr/kotlin-sms-webservice).
 
-Avoid `send.java` and `send-token-single-get.java` in production. Those are the
-`GET` methods, where the key sits in the URL and lands in the web server log and
-the `Referer` header.
+Prefer POST for the two single-template methods. Their GET variants put the key
+and template values in the URL. Both `Send` and `SendBulk` use POST in V4.
+All requests carry the `source-app: fsc-java` HTTP header; it does not replace
+the API key.
 
-## Rule 6: pick the right method
+## Rule 6: pick the right V4 method
 
 | The user wants | Use | File |
 |---|---|---|
-| one text to many people | `SendBulk` | `send-bulk.java` |
-| a different text per person | `SendMultiple` | `send-multiple.java` |
-| a one-time password or code | `SendTokenSingle` | `send-token-single.java` |
-| a template to many people | `SendTokenMulti` | `send-token-multi.java` |
-| delivery status | `StatusByUserTraceId` | `status-by-user-trace-id.java` |
-| balance and sender lines | `AccountInfo` | `account-info.java` |
+| one text to many people | `Send` or `SendBulk` | [send-bulk.java](examples/v4/send-bulk.java) |
+| a different text per person | `SendMultiple` | [send-multiple.java](examples/v4/send-multiple.java) |
+| a 4–8 digit SMS code without a dedicated template | `SendOtp` | [send-otp.java](examples/v4/send-otp.java) |
+| a code read by voice, including to a landline | `SendVoiceOtp` | [send-voice-otp.java](examples/v4/send-voice-otp.java) |
+| an approved template to one number | `SendTokenSingle` | [send-token-single.java](examples/v4/send-token-single.java) |
+| a template with semicolon parameters | `SendTokenSingleConcatParam` | [send-token-single-concat-param.java](examples/v4/send-token-single-concat-param.java) |
+| a template with a trace id for each recipient | `SendTokenMulti` | [send-token-multi.java](examples/v4/send-token-multi.java) |
+| delivery status | `StatusByUserTraceId` | [status-by-user-trace-id.java](examples/v4/status-by-user-trace-id.java) |
+| balance and sender lines | `GetAccountInfo` | [get-account-info.java](examples/v4/get-account-info.java) |
+| the account's templates | `GetToken` | [get-token.java](examples/v4/get-token.java) |
 
-**A one-time password goes through a template**, not free text — that is the
-usual route for OTP, and the template fixes the sender line, which is why
-`SendTokenSingle` takes no `Sender`. `token-list.java` lists the account's
-templates; `Status` `2` means approved and sendable, `1` awaiting review, `3`
-rejected.
+V4 `Send` and `SendBulk` share request and response schemas; the contract does
+not document a behavioral distinction beyond the endpoint paths. Use the full
+V4 method tables in [README.en.md](README.en.md) and [README.md](README.md) for
+phonebook and campaign operations.
+
+Template status values are `1` pending, `2` approved, `3` rejected and `4`
+permanently rejected. `GetToken` lists templates; it does not issue login tokens.
+Template sending takes its sender line from the template.
 
 ## Rule 7: encode the query exactly once
 
 The GET examples use `URLEncoder.encode(value, StandardCharsets.UTF_8)` in a
-local helper. Encode the text yourself beforehand as well and the message
-arrives full of `%D8` sequences. POST bodies carry
-`Content-Type: application/json; charset=utf-8`.
+local helper. Encoding values beforehand as well corrupts the received text.
+V4 template query fields are `ApiKey`, `TemplateKey`, `Destination` and
+`P1`–`P10` or `P`. POST uses `apiKey`, `templateKey`, `destination` and
+`p1`–`p10` or `p`, with `Content-Type: application/json; charset=utf-8`.
 
-## Rule 8: phone numbers have no leading zero
+## Rule 8: normalize phone numbers
 
-The service wants `9121112222` or `989121112222`. Users type `09121112222` or
-`+989121112222`. Normalise before sending, or you get error `13`.
+Use `9121112222` or `989121112222` for mobile destinations. Normalize user input
+such as `09121112222` or `+989121112222` before sending. `SendVoiceOtp` also
+accepts landlines. Do not transfer V3's recipient ceiling to V4 without a
+V4-specific contract constraint.
 
-Ninety-nine recipients per request is the ceiling for `SendBulk`,
-`SendMultiple` and `SendTokenMulti`.
+## Rule 9: use a V4 userTraceId where supported
 
-## Rule 9: always send a `UserTraceId`
+Use a string containing your own database id. After an uncertain outcome,
+check `StatusByUserTraceId` before resending to avoid duplicates.
 
-Use the user's own database id. After a timeout or error `100`, resending blind
-may send twice — `StatusByUserTraceId` is the only safe way to learn whether the
-message was registered. `StatusCode` of `8` there means the id is not in the
-account, so it is safe to send again.
+`SendTokenSingle` and `SendTokenSingleConcatParam` have no tracking-id input.
+For template sending with a trace id, use `SendTokenMulti`, even for one recipient.
 
-`SendTokenSingle` is the exception: it has no such input, so its `UserTraceId`
-comes back null. If a trace id is needed for an OTP, use `SendTokenMulti` with a
-single recipient.
+## Rule 10: keep HTTP throttling separate from V4 API errors
 
-## Rule 10: know which errors are worth retrying
+HTTP `429` is request throttling. V4 API error `20` (`OtpApiLimitReached`) means
+the account's separate daily/nightly OTP quota is exhausted. It is not V3's
+`TooManyRequests` error. Consult the V4 error table for V4 behavior; do not copy
+V3 retry policies into V4 by default. Check registration after an unclear send
+outcome before resending.
 
-These never succeed on retry — fix the cause; retrying only burns the rate limit
-until the account hits error `20`:
+## Rule 11: delivery status is a poll
 
-`1`, `2`, `3`, `6`, `8`, `9`, `10`, `11`, `12`, `13`, `14`, `19`
+V4 `statusCode` values `0`, `1`, `2`, `3` and `10` are pending; query again later
+with a few minutes between polls. Branch on `statusCode`, never on the Persian
+`status` text. Campaign recipient statuses have a separate code table and must
+not be interpreted as delivery status codes.
 
-`19` is an empty balance; `10` means the caller's IP is not on the account's
-allowlist. Treat any unknown code the way you treat `100`: unclear outcome,
-check with `StatusByUserTraceId` before resending.
+## Rule 12: store inbox messages in a background job
 
-## Rule 11: delivery status is a poll, not a callback
+V4 `GetInbox` returns unread messages and marks returned messages as read.
+Persist them immediately. Run the operation in a scheduled job, rather than
+on every servlet or controller request. The V4 sender field is `from`.
 
-Status codes `0`, `1`, `2`, `3` and `10` mean still in flight — query again
-later, and not more often than every few minutes or you will hit error `20`.
-Everything else is final. Branch on `StatusCode`, never on the `Status` text,
-which is Persian prose meant for humans and can change.
+## Testing V4 without spending credit
 
-## Rule 12: `GetInbox` consumes what it returns
+Copy the example and replace the prefix `https://www.payam-resan.com/uapi/v4`
+with `https://www.payam-resan.com/uapi/v4/sandbox`, preserving the method path.
+No message is sent and no credit is spent. `SendMultiple` is production-only;
+HTTP `404` or `405` is not a passing sandbox test. Validate the response envelope.
+Sandbox checks do not establish production key validity, permissions or delivery.
 
-The service hands over each incoming message **once**. Never wire it to a
-servlet or controller: every request consumes unread messages permanently. It
-belongs in a scheduled job that writes straight to storage.
+## V3 compatibility reference
 
-The sender field is called `Form`, not `From`. That is the service's spelling.
+Keep [examples/v3/](examples/v3/) available for existing integrations. Apply
+these V3 rules only within that version:
 
-## Testing without spending credit
-
-Replace `V3` with `V3SandBox` in the URL. No message is sent and no credit is
-spent. `TokenList` is not implemented there.
-
-The sandbox is a simulator, not a mirror of the account: credit is always
-`1234567`, sender lines are invented, and **it accepts any key**. Success there
-proves nothing about the user's real key.
+- V3 POST credentials use `ApiKey`; responses use `Success`, `ErrorCode`,
+  `Error` and `Result`. Check that `Success` exists and is a boolean. All
+  operations document HTTP `200`, `429` and `default`; errors may lack the
+  normal envelope. A missing path can return only `Message`.
+- V3 phone numbers, message ids and tracking ids are `long`, with `L` suffixes
+  on large literals. Print raw `JsonElement` ids rather than calling `getAsInt()`.
+- For a connection check, use [account-info.java](examples/v3/account-info.java).
+  `AccountInfo` sends nothing, spends no credit and works on an empty balance.
+- `Send` uses GET in V3. Prefer `SendBulk` for production sending to keep the key
+  out of the URL and provide `UserTraceId` per recipient. The single-template
+  GET methods also expose the key and template values in the URL.
+- V3 OTP normally uses an approved template through `SendTokenSingle`.
+  [token-list.java](examples/v3/token-list.java) lists templates: `Status` `1`
+  means pending, `2` approved and sendable, and `3` rejected.
+- V3 `SendTokenSingleConcatParam` uses a semicolon-separated `p` string in both
+  GET and POST. Other single-template parameters are `p1` through `p10`.
+- Mobile numbers have no leading zero. An invalid destination causes error `13`.
+  `SendBulk`, `SendMultiple` and `SendTokenMulti` accept at most 99 recipients.
+- Send a numeric `UserTraceId` where supported. After a timeout, error `100` or
+  an unknown error, check `StatusByUserTraceId` before resending. `StatusCode`
+  `8` means the id is not in the account, so it is safe to send again.
+- V3 `SendTokenSingle` has no trace-id input and returns a null `UserTraceId`.
+  `SendTokenSingleConcatParam` also has no trace-id input; its response field
+  is nullable and determined by the service. Use `SendTokenMulti` for tracking.
+- V3 error codes `1`, `2`, `3`, `6`, `8`, `9`, `10`, `11`, `12`, `13`, `14`
+  and `19` need their cause fixed before retrying. `19` is an empty balance;
+  `10` is an IP outside the allowlist. Blind retries can hit error `20`,
+  which means too many requests in V3.
+- V3 delivery codes `0`, `1`, `2`, `3` and `10` remain in flight. Query again
+  later, no more often than every few minutes; other codes are final. Use
+  `StatusCode`, never the Persian `Status` text.
+- Each V3 `GetInbox` call returns the entire current inbox and permanently
+  removes returned messages. Store them in a scheduled job. The sender field
+  is `Form`, not `From`.
+- V3 sandbox uses `https://www.payam-resan.com/api/V3SandBox`. It sends nothing
+  and spends no credit. `TokenList` returns synthetic templates there. The
+  sandbox accepts any key, has credit `1234567` and invented sender lines;
+  success does not prove the production key works.
 
 ## Where the authoritative answers are
 
 - Method reference and error tables: <https://docs.payam-resan.com>
 - Machine-readable OpenAPI: <https://github.com/Mojeshahr/sms-webservice-spec>
 
-If the spec and these examples ever disagree, the spec wins — report it as a bug
-rather than guessing.
+Read the specification for the version being implemented. If it disagrees with
+an example, the spec wins; report the discrepancy rather than guessing.

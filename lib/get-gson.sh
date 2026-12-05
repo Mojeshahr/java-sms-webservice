@@ -2,7 +2,7 @@
 #
 # Fetch the one dependency the examples need.
 #
-#   ./lib/get-gson.sh
+#   bash lib/get-gson.sh
 #
 # Java has no JSON parser in its standard library, which is why these examples
 # need Gson while the examples for every other language need nothing. One jar,
@@ -32,4 +32,4 @@ echo "get-gson: fetching gson $VERSION"
 curl -fsSL "$URL" -o "$TARGET"
 
 echo "get-gson: saved to $TARGET"
-echo "get-gson: run an example with  java -cp lib/gson.jar examples/v3/account-info.java"
+echo "get-gson: run an example with  java -cp lib/gson.jar examples/v4/get-account-info.java"
